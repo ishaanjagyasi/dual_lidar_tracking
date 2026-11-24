@@ -32,6 +32,13 @@ Other option: `calibrate_pair.py` (automatic).
 python3 lidar_live.py --crop --track
 ```
 
+It only looks at the mat plus 2 m on every side. To change that, add
+`--margin` in metres:
+
+```bash
+python3 lidar_live.py --crop --track --margin 1.0
+```
+
 1. Keep the carpet empty, press `B`.
 2. Press `O` to start sending.
 3. Open `gridGameWinter/gridGameWinter.pde` in Processing, run it, click START.
