@@ -11,7 +11,16 @@ their tile to the Processing game in [gridGameWinter/](gridGameWinter/)
   `hardware/bambu/`). Point each jig's arrow at the other sensor.
 
 ```bash
-pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
+```
+
+This uses `pygame-ce`, which installs on any Python from 3.10 up (plain
+`pygame` has no ready-made install for Python 3.14+ and fails with
+`SDL.h file not found`). If plain `pygame` is already installed, remove it
+first, because the two clash:
+
+```bash
+python3 -m pip uninstall -y pygame
 ```
 
 ## 1. Calibrate
