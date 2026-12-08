@@ -185,11 +185,16 @@ def save_alignment(sensors):
     return f"saved to {os.path.basename(ALIGN_FILE)}"
 
 
-def carpet_corners(sensors):
-    """The carpet, worked out from the two sensors on its diagonal."""
+def carpet_corners(sensors, origin_serial=None):
+    """The carpet, worked out from the two sensors on its diagonal. It starts at
+    the sensor chosen as tile 0,0 in pick_pair.py (by serial number, so swapping
+    USB ports changes nothing), else at the first sensor."""
     if len(sensors) < 2:
         return None
-    return area.square_from_diagonal(sensors[0].offset[:2], sensors[1].offset[:2])
+    first, second = sensors[0], sensors[1]
+    if origin_serial and second.serial == origin_serial:
+        first, second = second, first
+    return area.square_from_diagonal(first.offset[:2], second.offset[:2])
 
 
 def keep_mask(world, mode, margin, corners):
@@ -384,6 +389,7 @@ def main():
     learned_at = {}
     tracked_rotations = {}
     grid_rot, grid_mirror = cg.load_setting(GRID_FILE)
+    origin_serial = cg.load_origin(GRID_FILE)
     sending = args.send
     osc = None
     sent_tile, sent_count = None, 0
@@ -480,7 +486,7 @@ def main():
             draw_grid(screen, view, args.tile)
         draw_rings(screen, view, font)
 
-        square = carpet_corners(sensors)
+        square = carpet_corners(sensors, origin_serial)
         tracked.acquire = (None if square is None else
                            lambda pts, sq=square: area.inside_square(pts, sq, ACQUIRE_MARGIN_M))
         corners = square if crop >= 2 else None
@@ -631,6 +637,22 @@ def main():
                           OK if sent_tile is not None else WARN))
             lines.append((f"               {sent_count} sent   Y turns the grid, "
                           f"M mirrors it", DIM))
+
+        if grid is not None and len(sensors) >= 2:
+            zero = next((s for s in sensors[:2] if origin_serial and s.serial == origin_serial),
+                        sensors[0])
+            other = sensors[1] if zero is sensors[0] else sensors[0]
+            how = ("chosen in pick_pair.py" if origin_serial and zero.serial == origin_serial
+                   else "first sensor found - choose in pick_pair.py")
+            if grid_rot in (1, 3):
+                text = "tile 0,0 at a corner with no sensor   (grid turned with Y)"
+            else:
+                a, b = (zero, other) if grid_rot == 0 else (other, zero)
+                if grid_rot == 2:
+                    how = "grid turned with Y"
+                text = (f"tile 0,0 at sensor {a.name}, {grid.rows - 1},{grid.cols - 1} "
+                        f"at sensor {b.name}   ({how})")
+            lines.append(("grid           " + text, DIM))
 
         live = [s for s in sensors if s.rotations and not s.error]
         if not live:

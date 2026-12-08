@@ -33,6 +33,10 @@ Two live panels, one per sensor. In each, click on the **other** sensor (wave a
 hand next to it to see which blob moves). Both distances should match. `P`
 polishes, `S` saves to `lidar_align.json`.
 
+The button at the bottom right (or `G`) picks which sensor's corner is tile
+**0,0** - the other sensor's corner is tile **4,4**. It is saved by serial
+number, so it stays right even if the USB cables are swapped.
+
 Other option: `calibrate_pair.py` (automatic).
 
 ## 2. Track and send to Processing
@@ -51,8 +55,8 @@ python3 lidar_live.py --crop --track --margin 1.0
 1. Keep the carpet empty, press `B`.
 2. Press `O` to start sending.
 3. Open `gridGameWinter/gridGameWinter.pde` in Processing, run it, click START.
-4. Stand in a corner. If the wrong tile lights, press `Y` (turn grid) or `M`
-   (mirror) until it's right. This is saved.
+4. Stand on tile 0,0. If 0,4 and 4,0 come out swapped, press `M` (mirror).
+   `Y` turns the grid to a corner with no sensor, if you ever need that.
 
 Sends `/position x y` (mm) to UDP 6800. Don't run the foot-sensor script at the
 same time.

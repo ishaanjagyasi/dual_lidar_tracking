@@ -32,6 +32,9 @@
 #   SPACE    freeze / unfreeze          N          snapping on / off
 #   P        polish with ICP            S          save        ESC  quit
 #   wheel    zoom the panel under the mouse
+#   G or the button at the bottom right: which sensor's corner is tile 0,0
+#            (the other is the far corner). Saved by serial number, so it
+#            stays right even if the USB ports swap.
 #
 # Dashed lines: every sensor sees its own two posts at about 65 mm, and the
 # arrow points at right angles to them. So the other sensor sits somewhere on
@@ -52,6 +55,7 @@ import pygame
 
 import align
 import calibrate_pair as cal
+import carpet_grid as cg
 import lidar_io
 
 W, H = 1500, 880
@@ -71,6 +75,10 @@ PICK = (250, 95, 165)
 POST = (240, 225, 120)
 SENSOR = (95, 200, 255)
 GUIDE = (120, 95, 60)
+
+GRID_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "carpet_grid.json")
+BUTTON = (58, 66, 86)
+BUTTON_EDGE = (110, 122, 150)
 
 SNAP_M = 0.30
 STACK = 30            # rotations held on screen, about three seconds
@@ -243,7 +251,7 @@ class Panel:
             arr[x[keep], y[keep]] = colour
         del arr
 
-    def draw(self, screen, font, small):
+    def draw(self, screen, font, small, corner=""):
         self.surface.fill(PANEL_BG)
         cx, cy = self.rect.w // 2, self.rect.h // 2
         for ring in range(1, 12):
@@ -283,6 +291,8 @@ class Panel:
         pygame.draw.rect(screen, EDGE, self.rect, 1)
 
         head = f"sensor {self.name}  {os.path.basename(self.reader.port)}"
+        if corner:
+            head += f"   tile {corner}"
         if self.frozen:
             head += "   [FROZEN]"
         screen.blit(font.render(head, True, WARN if self.frozen else TEXT),
@@ -332,6 +342,23 @@ def main():
 
     snap = True
     pose = None
+    origin_serial = cg.load_origin(GRID_FILE)
+    button = pygame.Rect(W - pad - 400, PANEL_H + 2 * pad, 400, 54)
+
+    def origin_index():
+        return 1 if origin_serial and readers[1].serial == origin_serial else 0
+
+    def set_origin(n):
+        """Put tile 0,0 at sensor n's corner and save it straight away."""
+        nonlocal origin_serial
+        if not readers[n].serial:
+            return "wait - that sensor has not reported its serial number yet"
+        origin_serial = readers[n].serial
+        _rot, mirror = cg.load_setting(GRID_FILE)
+        cg.save_setting(GRID_FILE, 0, mirror, origin_serial)
+        return (f"tile 0,0 is now at sensor {'AB'[n]}, "
+                f"tile 4,4 at sensor {'AB'[1 - n]} - saved")
+
     note = "both panels are live - wave a hand next to one sensor to find it"
     saved = ""
     running = True
@@ -349,6 +376,8 @@ def main():
                         pan.frozen = frozen
                     note = ("frozen - the picture will hold still while you click"
                             if frozen else "live again")
+                elif e.key == pygame.K_g:
+                    note = set_origin(1 - origin_index())
                 elif e.key == pygame.K_n:
                     snap = not snap
                     note = f"snapping {'on' if snap else 'off'}"
@@ -376,9 +405,13 @@ def main():
                                               "port_last_seen": r.port,
                                               "name": "AB"[n]}
                     json.dump(keep, open(cal.ALIGN_FILE, "w"), indent=2)
-                    saved = f"saved to {os.path.basename(cal.ALIGN_FILE)}"
+                    set_origin(origin_index())     # pin the corner choice to the serials
+                    saved = (f"saved to {os.path.basename(cal.ALIGN_FILE)} - tile 0,0 at "
+                             f"sensor {'AB'[origin_index()]}")
             elif e.type == pygame.MOUSEBUTTONDOWN:
-                if e.button == 1:
+                if e.button == 1 and button.collidepoint(e.pos):
+                    note = set_origin(1 - origin_index())
+                elif e.button == 1:
                     for pan in panels:
                         if pan.rect.collidepoint(e.pos):
                             pan.choose(*e.pos, snap=snap)
@@ -398,8 +431,18 @@ def main():
                                   (a.distance + b.distance) / 2.0)
 
         screen.fill(BG)
-        for pan in panels:
-            pan.draw(screen, font, small)
+        zero = origin_index()
+        for n, pan in enumerate(panels):
+            pan.draw(screen, font, small, "0,0" if n == zero else "4,4")
+
+        hover = button.collidepoint(pygame.mouse.get_pos())
+        pygame.draw.rect(screen, BUTTON_EDGE if hover else BUTTON, button, border_radius=8)
+        pygame.draw.rect(screen, BUTTON_EDGE, button, 1, border_radius=8)
+        screen.blit(font.render(f"0,0: sensor {'AB'[zero]}     "
+                                f"4,4: sensor {'AB'[1 - zero]}", True, TEXT),
+                    (button.x + 14, button.y + 8))
+        screen.blit(small.render("click (or press G) to swap", True, DIM),
+                    (button.x + 14, button.y + 32))
 
         y = PANEL_H + 2 * pad
         if a.pick and b.pick:
@@ -422,13 +465,22 @@ def main():
                       "from this sensor's own posts.", TEXT),
                      ("Yellow rings are pairs that look like a jig.", DIM),
                      (note, DIM)]
+        room = button.x - 2 * pad - 4          # keep text clear of the button
         for text, col in lines:
-            screen.blit(font.render(text, True, col), (pad + 4, y))
+            words, row = text.split(), ""
+            for w in words:
+                if row and font.size(row + " " + w)[0] > room:
+                    screen.blit(font.render(row, True, col), (pad + 4, y))
+                    y += 21
+                    row = w
+                else:
+                    row = (row + " " + w).strip()
+            screen.blit(font.render(row, True, col), (pad + 4, y))
             y += 23
 
         screen.blit(small.render(
             "click pick   BACKSPACE clear   SPACE freeze   N snap on/off   "
-            "P polish   S save   wheel zoom   ESC quit", True, DIM),
+            "P polish   S save   G swap 0,0   wheel zoom   ESC quit", True, DIM),
             (pad + 4, H - 20))
         pygame.display.flip()
         clock.tick(45)

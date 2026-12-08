@@ -134,6 +134,24 @@ def load_setting(path):
         return 0, False
 
 
-def save_setting(path, rotation, mirror):
+_KEEP = object()
+
+
+def load_origin(path):
+    """Serial number of the sensor whose corner is tile 0,0, or None if not chosen
+    (then it is the first sensor found)."""
+    try:
+        return json.load(open(path)).get("origin_serial")
+    except Exception:
+        return None
+
+
+def save_setting(path, rotation, mirror, origin_serial=_KEEP):
+    """Write the grid settings, keeping any saved origin unless a new one is given."""
+    if origin_serial is _KEEP:
+        origin_serial = load_origin(path)
+    d = {"rotation": int(rotation) % 4, "mirror": bool(mirror)}
+    if origin_serial:
+        d["origin_serial"] = origin_serial
     with open(path, "w") as fh:
-        json.dump({"rotation": int(rotation) % 4, "mirror": bool(mirror)}, fh, indent=2)
+        json.dump(d, fh, indent=2)
